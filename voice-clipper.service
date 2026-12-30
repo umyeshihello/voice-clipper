@@ -1,0 +1,14 @@
+[Unit]
+Description=Discord voice and screen clipper
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/voice-clipper
+EnvironmentFile=%h/voice-clipper/.env
+Environment=MALLOC_ARENA_MAX=2
+ExecStart=%h/voice-clipper/target/release/voice-clipper
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

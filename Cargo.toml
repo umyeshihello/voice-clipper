@@ -1,0 +1,36 @@
+[package]
+name = "voice-clipper"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+aes-gcm = "0.10"
+chacha20poly1305 = "0.10"
+davey = "0.1.5"
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+ogg = "0.9"
+opus2 = "0.4"
+rand = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serenity = { version = "0.12", default-features = false, features = ["client", "gateway", "rustls_backend", "model", "cache", "builder", "http", "voice"] }
+sherpa-onnx = "2"
+songbird = { version = "0.6.1", default-features = false, features = ["driver", "gateway", "serenity", "rustls", "tungstenite", "receive"] }
+tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
+tokio = { version = "1", features = ["rt", "macros", "process", "io-util", "net", "signal", "sync", "time", "fs"] }
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
+[dev-dependencies]
+openmls = "0.8"
+openmls_basic_credential = "0.5"
+openmls_rust_crypto = "0.5"
+
+# See vendor/songbird/PATCH.md
+[patch.crates-io]
+songbird = { path = "vendor/songbird" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
