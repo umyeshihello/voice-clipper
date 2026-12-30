@@ -12,6 +12,10 @@ const KEYWORDS: &str = "\u{2581}C LI P \u{2581}THAT @clip_that\n\u{2581}C LI P \
 /// About -52 dBFS: below this it's a noisy open mic, not speech.
 const QUIET: f32 = 0.0025;
 const HANG: Duration = Duration::from_millis(400);
+/// Sound from just before it got loud (200 ms). Words start quietly, the "c" in "clip" especially.
+const PRE_ROLL: usize = 3_200;
+/// Silence fed to a fresh stream (500 ms). The model misses a phrase that starts cold.
+const LEAD_IN: usize = 8_000;
 
 pub struct Heard {
     pub room: u64,
@@ -22,6 +26,7 @@ pub struct Heard {
 struct Voice {
     decoder: Decoder,
     stream: Option<OnlineStream>,
+    before: Vec<f32>,
     loud: Instant,
     last: Instant,
 }
@@ -67,7 +72,7 @@ fn run(kws: &KeywordSpotter, rx: &Receiver<Heard>, hits: &UnboundedSender<(u64, 
                     std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
                     std::collections::hash_map::Entry::Vacant(e) => {
                         let Ok(decoder) = Decoder::new(RATE as u32, Channels::Mono) else { continue };
-                        e.insert(Voice { decoder, stream: None, loud: now, last: now })
+                        e.insert(Voice { decoder, stream: None, before: Vec::new(), loud: now, last: now })
                     }
                 };
                 v.last = now;
@@ -75,7 +80,18 @@ fn run(kws: &KeywordSpotter, rx: &Receiver<Heard>, hits: &UnboundedSender<(u64, 
                 let rms = (pcm[..n].iter().map(|s| s * s).sum::<f32>() / n.max(1) as f32).sqrt();
                 if rms > QUIET {
                     v.loud = now;
-                    v.stream.get_or_insert_with(|| kws.create_stream());
+                    if v.stream.is_none() {
+                        let s = kws.create_stream();
+                        s.accept_waveform(RATE, &[0.0; LEAD_IN]);
+                        s.accept_waveform(RATE, &v.before);
+                        v.before.clear();
+                        v.stream = Some(s);
+                    }
+                }
+                if v.stream.is_none() {
+                    v.before.extend(&pcm[..n]);
+                    let extra = v.before.len().saturating_sub(PRE_ROLL);
+                    v.before.drain(..extra);
                 }
                 if let Some(s) = &v.stream {
                     s.accept_waveform(RATE, &pcm[..n]);
@@ -139,7 +155,7 @@ mod tests {
                 kws.send(Heard { room: 1, ssrc: i as u32, opus: opus.into() }).unwrap();
             }
         }
-        std::thread::sleep(Duration::from_secs(3));
+        std::thread::sleep(Duration::from_secs(10)); // let the listener catch up
         let mut count = vec![0; files.len()];
         while let Ok((_, s)) = rx.try_recv() {
             count[s as usize] += 1;
